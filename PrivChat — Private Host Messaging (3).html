@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrivChat — Private Host Messaging</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .chat-bg-light {
+      background-color: #efeae2;
+      background-image: radial-gradient(rgba(17, 27, 33, 0.05) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .chat-bg-dark {
+      background-color: #0b141a;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(134, 150, 160, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(134, 150, 160, 0.55);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-slate-100 text-slate-900 antialiased select-none">
+
+  <!-- Top Utility Bar: Role Switcher & Privacy Badge -->
+  <header id="top-bar" class="h-12 px-3 sm:px-5 bg-emerald-800 text-white flex items-center justify-between gap-2 shadow-sm z-20 relative">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center shrink-0 shadow-inner">
+        <i data-lucide="shield-check" class="w-4 h-4 text-white"></i>
+      </div>
+      <div class="truncate">
+        <span class="font-semibold text-sm tracking-tight">PrivChat</span>
+        <span class="hidden md:inline-block ml-2 text-xs text-emerald-200 bg-emerald-900/60 px-2 py-0.5 rounded-full">
+          No Phone Number • Host-Approved Only
+        </span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center bg-emerald-900/70 rounded-lg p-0.5 border border-emerald-700/60 text-xs">
+        <button id="btn-role-host" type="button" class="px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 bg-white text-emerald-900 shadow-sm">
+          <i data-lucide="crown" class="w-3.5 h-3.5"></i>
+          <span>Host View</span>
+          <span id="host-req-badge" class="hidden bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+        <button id="btn-role-friend" type="button" class="px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-emerald-100 hover:text-white">
+          <i data-lucide="user" class="w-3.5 h-3.5"></i>
+          <span>Friend View</span>
+        </button>
+      </div>
+
+      <button id="btn-cloud-sync" type="button" title="Connect Firebase for Cross-Device Chat" class="px-2.5 py-1 rounded-lg bg-emerald-900/80 hover:bg-emerald-700 border border-emerald-600/60 text-xs font-medium flex items-center gap-1.5 transition">
+        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="cloud-status-text" class="hidden sm:inline">Local Demo</span>
+      </button>
+
+      <button id="btn-theme-toggle" type="button" title="Toggle Dark/Light Theme" class="p-1.5 rounded-lg hover:bg-emerald-700/70 transition text-emerald-100">
+        <i data-lucide="moon" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-info-modal" type="button" title="How It Works" class="p-1.5 rounded-lg hover:bg-emerald-700/70 transition text-emerald-100">
+        <i data-lucide="info" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Container -->
+  <main id="app-shell" class="h-[calc(100vh-3rem)] w-full flex overflow-hidden relative bg-white">
+
+    <!-- ==================== HOST VIEW ==================== -->
+    <div id="host-view" class="w-full h-full flex overflow-hidden">
+      <!-- Left Sidebar: Chats & Access Requests -->
+      <aside id="host-sidebar" class="w-full md:w-80 lg:w-96 border-r border-slate-200 flex flex-col bg-white shrink-0 h-full">
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0">
+              H
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h2 class="font-semibold text-sm text-slate-900 truncate" id="host-name-display">You (Host)</h2>
+                <span class="text-[10px] font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">Admin</span>
+              </div>
+              <p class="text-xs text-slate-500 truncate">Private room • Name-only access</p>
+            </div>
+          </div>
+          <button id="btn-open-requests" type="button" class="relative px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            <span>Requests</span>
+            <span id="sidebar-req-count" class="bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full">0</span>
+          </button>
+        </div>
+
+        <div class="p-2.5 border-b border-slate-100">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="host-search-input" type="text" placeholder="Search approved friends..." class="w-full pl-9 pr-3 py-2 text-sm bg-slate-100 rounded-lg border border-transparent focus:border-emerald-500 focus:bg-white focus:outline-none transition" />
+          </div>
+        </div>
+
+        <div id="pending-panel" class="hidden border-b border-amber-200 bg-amber-50/70 p-3 max-h-64 overflow-y-auto">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-amber-900 uppercase tracking-wide">Pending Permission Requests</span>
+            <button id="btn-close-requests" type="button" class="text-xs text-amber-700 hover:underline">Hide</button>
+          </div>
+          <div id="pending-list" class="space-y-2"></div>
+        </div>
+
+        <div id="host-chat-list" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+      </aside>
+
+      <!-- Right Chat Pane (Host) -->
+      <section id="host-chat-pane" class="hidden md:flex flex-1 flex-col h-full chat-bg-light relative">
+        <div id="host-empty-state" class="m-auto text-center max-w-sm px-6 py-8 bg-white/90 backdrop-blur rounded-2xl shadow-sm border border-slate-200/80">
+          <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+            <i data-lucide="message-square-lock" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-base font-semibold text-slate-900 mb-1.5">Your Private Messaging Space</h3>
+          <p class="text-xs text-slate-600 leading-relaxed mb-4">
+            Select an approved friend on the left to chat, or review pending permission requests. No phone numbers are ever required.
+          </p>
+          <button id="btn-simulate-friend-cta" type="button" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition inline-flex items-center gap-1.5">
+            <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+            <span>Try Friend Login Flow</span>
+          </button>
+        </div>
+
+        <div id="host-active-chat" class="hidden flex-col h-full w-full">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+              <button id="btn-host-back" type="button" class="md:hidden p-1.5 -ml-1.5 rounded-lg hover:bg-slate-200 text-slate-600">
+                <i data-lucide="arrow-left" class="w-5 h-5"></i>
+              </button>
+              <div id="host-chat-avatar" class="w-10 h-10 rounded-full bg-teal-600 text-white font-semibold flex items-center justify-center shrink-0">
+                R
+              </div>
+              <div class="min-w-0">
+                <h3 id="host-chat-friend-name" class="font-semibold text-sm text-slate-900 truncate">Friend</h3>
+                <p id="host-chat-friend-status" class="text-xs text-emerald-600 truncate">Approved • Name-only</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-revoke-access" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition flex items-center gap-1">
+                <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Revoke Access</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="host-messages-feed" class="flex-1 overflow-y-auto p-4 space-y-2.5 select-text"></div>
+
+          <div id="host-media-preview" class="hidden px-4 py-2.5 bg-slate-100 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="host-media-thumb" class="w-12 h-12 rounded-lg overflow-hidden bg-slate-200 flex items-center justify-center shrink-0"></div>
+              <div class="min-w-0">
+                <p id="host-media-name" class="text-xs font-medium text-slate-800 truncate">attachment</p>
+                <p id="host-media-size" class="text-[11px] text-slate-500">Ready to send</p>
+              </div>
+            </div>
+            <button id="btn-host-clear-media" type="button" class="p-1.5 rounded-full hover:bg-slate-200 text-slate-500">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="px-3 py-2.5 bg-slate-50 border-t border-slate-200 flex items-end gap-2 shrink-0 relative">
+            <div id="host-emoji-picker" class="hidden absolute bottom-16 left-3 bg-white border border-slate-200 rounded-xl shadow-lg p-2 grid grid-cols-6 gap-1 z-30"></div>
+
+            <button id="btn-host-emoji" type="button" title="Emoji" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition shrink-0">
+              <i data-lucide="smile" class="w-5 h-5"></i>
+            </button>
+
+            <label title="Send Photo" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition cursor-pointer shrink-0">
+              <i data-lucide="image" class="w-5 h-5"></i>
+              <input id="host-photo-input" type="file" accept="image/*" class="hidden" />
+            </label>
+
+            <label title="Send Video" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition cursor-pointer shrink-0">
+              <i data-lucide="video" class="w-5 h-5"></i>
+              <input id="host-video-input" type="file" accept="video/*" class="hidden" />
+            </label>
+
+            <textarea id="host-message-input" rows="1" placeholder="Type a message..." class="flex-1 resize-none max-h-28 py-2 px-3.5 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-emerald-500 transition"></textarea>
+
+            <button id="btn-host-send" type="button" class="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white transition shrink-0 shadow-sm">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== FRIEND VIEW ==================== -->
+    <div id="friend-view" class="hidden w-full h-full flex flex-col items-center justify-center chat-bg-light p-0 sm:p-4">
+
+      <!-- Step 1: Friend Login / Permission Request Card (No Phone Number!) -->
+      <div id="friend-login-card" class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mx-4">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Join Private Chat</h2>
+            <p class="text-xs text-slate-500">Direct message with the Host</p>
+          </div>
+        </div>
+
+        <div class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-700 mt-0.5 shrink-0"></i>
+          <p class="text-xs text-emerald-900 leading-relaxed">
+            <strong>No phone number required.</strong> Only enter your name so the Host knows who you are and can approve your request.
+          </p>
+        </div>
+
+        <form id="friend-login-form" class="space-y-4">
+          <div>
+            <label for="friend-name-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Your Name</label>
+            <input id="friend-name-input" type="text" required maxlength="36" placeholder="e.g., Alex Morgan" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+          </div>
+          <div>
+            <label for="friend-note-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Short Note for Host <span class="font-normal text-slate-400">(optional)</span></label>
+            <input id="friend-note-input" type="text" maxlength="80" placeholder="e.g., Hey, it's Alex from college!" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+          </div>
+          <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-sm flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>Request Host Permission</span>
+          </button>
+        </form>
+
+        <div id="existing-friends-switcher" class="mt-5 pt-4 border-t border-slate-100">
+          <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Or sign in as existing friend:</p>
+          <div id="existing-friend-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: Waiting for Host Approval -->
+      <div id="friend-waiting-card" class="hidden w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mx-4 text-center">
+        <div class="w-14 h-14 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="clock" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-lg font-bold text-slate-900 mb-1">Waiting for Host Approval</h2>
+        <p class="text-sm text-slate-600 mb-4">
+          Hi <span id="waiting-friend-name" class="font-semibold text-slate-900"></span>, your request has been sent to the Host. Once approved, your chat will open automatically.
+        </p>
+        <div class="flex items-center justify-center gap-2">
+          <button id="btn-waiting-switch-host" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            Switch to Host View to Approve
+          </button>
+          <button id="btn-friend-logout-wait" type="button" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium transition">
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Revoked / Declined Screen -->
+      <div id="friend-revoked-card" class="hidden w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mx-4 text-center">
+        <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="shield-alert" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-lg font-bold text-slate-900 mb-1">Access Not Active</h2>
+        <p class="text-sm text-slate-600 mb-4">
+          Your chat permission was declined or revoked by the Host.
+        </p>
+        <button id="btn-friend-reapply" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+          Back to Login
+        </button>
+      </div>
+
+      <!-- Step 4: Friend Active Chat Window -->
+      <div id="friend-chat-box" class="hidden w-full max-w-3xl h-full sm:h-[92%] bg-white sm:rounded-2xl shadow-xl border border-slate-200 flex-col overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0">
+              H
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-semibold text-sm text-slate-900 truncate">Host (Admin)</h3>
+              <p id="friend-chat-host-status" class="text-xs text-emerald-600 truncate">Connected • Private Chat</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="friend-badge-name" class="text-xs bg-slate-200/80 text-slate-700 px-2.5 py-1 rounded-full font-medium truncate max-w-[130px]"></span>
+            <button id="btn-friend-logout" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition">
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        <div id="friend-messages-feed" class="flex-1 overflow-y-auto p-4 space-y-2.5 chat-bg-light select-text"></div>
+
+        <div id="friend-media-preview" class="hidden px-4 py-2.5 bg-slate-100 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <div id="friend-media-thumb" class="w-12 h-12 rounded-lg overflow-hidden bg-slate-200 flex items-center justify-center shrink-0"></div>
+            <div class="min-w-0">
+              <p id="friend-media-name" class="text-xs font-medium text-slate-800 truncate">attachment</p>
+              <p id="friend-media-size" class="text-[11px] text-slate-500">Ready to send</p>
+            </div>
+          </div>
+          <button id="btn-friend-clear-media" type="button" class="p-1.5 rounded-full hover:bg-slate-200 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="px-3 py-2.5 bg-slate-50 border-t border-slate-200 flex items-end gap-2 shrink-0 relative">
+          <div id="friend-emoji-picker" class="hidden absolute bottom-16 left-3 bg-white border border-slate-200 rounded-xl shadow-lg p-2 grid grid-cols-6 gap-1 z-30"></div>
+
+          <button id="btn-friend-emoji" type="button" title="Emoji" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition shrink-0">
+            <i data-lucide="smile" class="w-5 h-5"></i>
+          </button>
+
+          <label title="Send Photo" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition cursor-pointer shrink-0">
+            <i data-lucide="image" class="w-5 h-5"></i>
+            <input id="friend-photo-input" type="file" accept="image/*" class="hidden" />
+          </label>
+
+          <label title="Send Video" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition cursor-pointer shrink-0">
+            <i data-lucide="video" class="w-5 h-5"></i>
+            <input id="friend-video-input" type="file" accept="video/*" class="hidden" />
+          </label>
+
+          <textarea id="friend-message-input" rows="1" placeholder="Type a message to Host..." class="flex-1 resize-none max-h-28 py-2 px-3.5 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-emerald-500 transition"></textarea>
+
+          <button id="btn-friend-send" type="button" class="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white transition shrink-0 shadow-sm">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+    <button id="btn-close-lightbox" type="button" class="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    <img id="lightbox-img" src="" alt="Full preview" class="max-w-full max-h-[90vh] rounded-lg shadow-2xl object-contain" />
+  </div>
+
+  <!-- Info / How It Works Modal -->
+  <div id="info-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-base text-slate-900">About PrivChat</h3>
+        <button id="btn-close-info" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+        <p>
+          <strong class="text-slate-800">1. Zero Phone Numbers:</strong> Friends only enter their name to request access. No mobile number is ever collected or linked.
+        </p>
+        <p>
+          <strong class="text-slate-800">2. Host Permission Control:</strong> You are the Host. Only friends you explicitly approve can send you text messages, photos, or videos. You can revoke access anytime.
+        </p>
+        <p>
+          <strong class="text-slate-800">3. Multi-Tab & Live Testing:</strong> Open this file in two browser tabs (one in <em>Host View</em>, one in <em>Friend View</em>) or use the top switcher to test real-time messaging, photo/video sharing, and typing indicators.
+        </p>
+        <p class="p-2.5 rounded-lg bg-slate-100 text-slate-700">
+          <strong>Want to chat with friends on different phones?</strong> Host this single HTML file on a free static host (GitHub Pages, Netlify, or Vercel) and connect a free backend like Firebase Realtime Database for cross-device sync.
+        </p>
+      </div>
+      <div class="mt-5 flex justify-between items-center">
+        <button id="btn-reset-demo" type="button" class="text-xs text-rose-600 hover:underline font-medium">Reset Demo Data</button>
+        <button id="btn-info-ok" type="button" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync (Firebase) Setup Modal -->
+  <div id="cloud-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <i data-lucide="cloud" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base text-slate-900">Live Cloud Sync (Firebase)</h3>
+            <p class="text-[11px] text-slate-500">Chat with friends across different phones &amp; computers</p>
+          </div>
+        </div>
+        <button id="btn-close-cloud" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="cloud-error-box" class="hidden mb-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700"></div>
+
+      <form id="cloud-config-form" class="space-y-3">
+        <div>
+          <label for="cloud-db-url" class="block text-xs font-semibold text-slate-700 mb-1">Firebase Realtime Database URL</label>
+          <input id="cloud-db-url" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="cloud-room-id" class="block text-xs font-semibold text-slate-700 mb-1">Private Room ID</label>
+            <input id="cloud-room-id" type="text" placeholder="privchat-room-1" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cloud-host-pin" class="block text-xs font-semibold text-slate-700 mb-1">Host Passcode <span class="font-normal text-slate-400">(optional)</span></label>
+            <input id="cloud-host-pin" type="password" placeholder="Lock Host View" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            Connect &amp; Sync
+          </button>
+          <button id="btn-cloud-disconnect" type="button" class="hidden px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition">
+            Disconnect
+          </button>
+          <button id="btn-download-configured" type="button" class="ml-auto px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Download Ready HTML</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="mt-4 pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-600 leading-relaxed">
+        <p class="font-semibold text-slate-800">How to get your free Firebase URL (2 minutes):</p>
+        <ol class="list-decimal pl-4 space-y-1">
+          <li>Go to <strong>console.firebase.google.com</strong> and click <em>Create a project</em>.</li>
+          <li>In the left menu, open <strong>Build → Realtime Database</strong> and click <em>Create Database</em>.</li>
+          <li>Choose <strong>Start in test mode</strong> (for quick testing) and click Enable.</li>
+          <li>Copy the <strong>Database URL</strong> (looks like <code>https://...-rtdb.firebaseio.com</code>) and paste it above.</li>
+          <li>Click <strong>Download Ready HTML</strong> and upload it to Netlify, Vercel, or GitHub Pages to share with friends!</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Host Passcode Modal -->
+  <div id="host-pin-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl border border-slate-200">
+      <h3 class="font-bold text-sm text-slate-900 mb-1">Enter Host Passcode</h3>
+      <p class="text-xs text-slate-500 mb-3">Host View is protected by your passcode.</p>
+      <form id="host-pin-form" class="space-y-3">
+        <input id="host-pin-verify-input" type="password" required placeholder="Passcode" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500" />
+        <p id="host-pin-error" class="hidden text-[11px] text-rose-600">Incorrect passcode.</p>
+        <div class="flex justify-end gap-2">
+          <button id="btn-cancel-pin" type="button" class="px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg z-50 transition-opacity"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'privchat_state_v1';
+      const CLOUD_CFG_KEY = 'privchat_cloud_cfg_v1';
+      // Pre-configured defaults (populated automatically when using Download Ready HTML)
+      const PRESET_CLOUD_CONFIG = /*__PRESET_CLOUD_CONFIG__*/ {"dbUrl":"https://privchat-bf28b-default-rtdb.firebaseio.com","roomId":"privchat-room-1","hostPin":"host123"} /*__END_PRESET__*/;
+      const EMOJIS = ['😀','😂','❤️','👍','🙏','🔥','🎉','😍','😮','😢','👏','✨','📸','🎥','✅','👋','🤝','💯'];
+      const AVATAR_COLORS = ['bg-teal-600', 'bg-indigo-600', 'bg-rose-600', 'bg-amber-600', 'bg-cyan-600', 'bg-violet-600'];
+
+      let channel = null;
+      try {
+        if ('BroadcastChannel' in window) {
+          channel = new BroadcastChannel('privchat_sync_v1');
+        }
+      } catch (e) {}
+
+      function defaultState() {
+        const now = Date.now();
+        return {
+          darkMode: false,
+          friends: [
+            {
+              id: 'f_riya',
+              name: 'Riya Sen',
+              note: 'College friend',
+              status: 'approved',
+              color: 'bg-teal-600',
+              unreadByHost: 0,
+              createdAt: now - 3600000,
+              messages: [
+                {
+                  id: 'm_1',
+                  sender: 'friend',
+                  type: 'text',
+                  text: 'Hey! Love that this does not ask for my phone number.',
+                  timestamp: now - 1800000
+                },
+                {
+                  id: 'm_2',
+                  sender: 'host',
+                  type: 'text',
+                  text: 'Welcome! You can send me text, photos, or videos right here.',
+                  timestamp: now - 1500000
+                }
+              ]
+            },
+            {
+              id: 'f_kabir',
+              name: 'Kabir Das',
+              note: 'Hey, it is Kabir! Please approve my request.',
+              status: 'pending',
+              color: 'bg-indigo-600',
+              unreadByHost: 0,
+              createdAt: now - 300000,
+              messages: []
+            }
+          ]
+        };
+      }
+
+      function normalizeFriends(list) {
+        const arr = Array.isArray(list) ? list : Object.values(list || {});
+        return arr.filter(Boolean).map(f => ({
+          ...f,
+          messages: Array.isArray(f.messages) ? f.messages : Object.values(f.messages || {})
+        }));
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.friends) {
+              parsed.friends = normalizeFriends(parsed.friends);
+              return parsed;
+            }
+          }
+        } catch (e) {}
+        return defaultState();
+      }
+
+      let state = loadState();
+      let currentRole = 'host';
+      let activeHostFriendId = state.friends.find(f => f.status === 'approved')?.id || null;
+      let activeFriendSessionId = null;
+
+      let hostPendingMedia = null;
+      let friendPendingMedia = null;
+      let typingStatus = { host: false, friendId: null };
+      let typingTimers = {};
+
+      function loadCloudConfig() {
+        if (PRESET_CLOUD_CONFIG && PRESET_CLOUD_CONFIG.dbUrl) return PRESET_CLOUD_CONFIG;
+        try {
+          const raw = localStorage.getItem(CLOUD_CFG_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return { dbUrl: '', roomId: 'privchat-room-1', hostPin: '' };
+      }
+
+      let cloudCfg = loadCloudConfig();
+      let cloudConnected = false;
+      let cloudPollTimer = null;
+      let hostUnlocked = !cloudCfg.hostPin;
+
+      function getCloudEndpoint() {
+        if (!cloudCfg.dbUrl) return '';
+        const base = cloudCfg.dbUrl.replace(/\/+$/, '');
+        const room = (cloudCfg.roomId || 'privchat-room-1').replace(/[^a-zA-Z0-9_-]/g, '');
+        return `${base}/privchat/${room}.json`;
+      }
+
+      async function pushStateToCloud() {
+        const url = getCloudEndpoint();
+        if (!url) return;
+        try {
+          const res = await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          cloudConnected = true;
+          updateCloudBadge();
+        } catch (e) {
+          cloudConnected = false;
+          updateCloudBadge();
+        }
+      }
+
+      async function pullStateFromCloud(showErrors = false) {
+        const url = getCloudEndpoint();
+        if (!url) return;
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const remote = await res.json();
+          cloudConnected = true;
+          document.getElementById('cloud-error-box').classList.add('hidden');
+          if (remote && remote.friends) {
+            const remoteFriends = normalizeFriends(remote.friends);
+            if (JSON.stringify(remoteFriends) !== JSON.stringify(state.friends)) {
+              state.friends = remoteFriends;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              renderAll();
+            }
+          } else if (remote === null) {
+            await pushStateToCloud();
+          }
+          updateCloudBadge();
+        } catch (e) {
+          cloudConnected = false;
+          updateCloudBadge();
+          if (showErrors) {
+            const errBox = document.getElementById('cloud-error-box');
+            errBox.textContent = 'Could not connect to Firebase URL. Check the URL and ensure Realtime Database rules allow read/write.';
+            errBox.classList.remove('hidden');
+          }
+        }
+      }
+
+      function startCloudPolling() {
+        if (cloudPollTimer) clearInterval(cloudPollTimer);
+        if (!getCloudEndpoint()) {
+          cloudConnected = false;
+          updateCloudBadge();
+          return;
+        }
+        pullStateFromCloud(true);
+        cloudPollTimer = setInterval(() => pullStateFromCloud(false), 2500);
+      }
+
+      function updateCloudBadge() {
+        const dot = document.getElementById('cloud-status-dot');
+        const text = document.getElementById('cloud-status-text');
+        const disconnectBtn = document.getElementById('btn-cloud-disconnect');
+        if (!dot || !text) return;
+        if (getCloudEndpoint() && cloudConnected) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          text.textContent = 'Live Cloud';
+          disconnectBtn.classList.remove('hidden');
+        } else if (getCloudEndpoint()) {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          text.textContent = 'Sync Error';
+          disconnectBtn.classList.remove('hidden');
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          text.textContent = 'Local Demo';
+          disconnectBtn.classList.add('hidden');
+        }
+      }
+
+      function saveState(broadcast = true) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+        if (broadcast && channel) {
+          try {
+            channel.postMessage({ type: 'SYNC_STATE', state });
+          } catch (e) {}
+        }
+        if (broadcast && getCloudEndpoint()) {
+          pushStateToCloud();
+        }
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+
+      function formatTime(ts) {
+        const d = new Date(ts);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(1) + ' MB';
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getInitials(name) {
+        const parts = (name || '?').trim().split(/\s+/);
+        return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+      }
+
+      function applyTheme() {
+        const dark = state.darkMode;
+        const shell = document.getElementById('app-shell');
+        const hostPane = document.getElementById('host-chat-pane');
+        const friendFeed = document.getElementById('friend-messages-feed');
+        const friendView = document.getElementById('friend-view');
+        const sidebar = document.getElementById('host-sidebar');
+
+        if (dark) {
+          shell.classList.add('bg-slate-900', 'text-slate-100');
+          shell.classList.remove('bg-white', 'text-slate-900');
+          sidebar.classList.add('bg-slate-900', 'border-slate-800');
+          sidebar.classList.remove('bg-white', 'border-slate-200');
+          hostPane.classList.remove('chat-bg-light');
+          hostPane.classList.add('chat-bg-dark');
+          friendFeed.classList.remove('chat-bg-light');
+          friendFeed.classList.add('chat-bg-dark');
+          friendView.classList.remove('chat-bg-light');
+          friendView.classList.add('chat-bg-dark');
+        } else {
+          shell.classList.remove('bg-slate-900', 'text-slate-100');
+          shell.classList.add('bg-white', 'text-slate-900');
+          sidebar.classList.remove('bg-slate-900', 'border-slate-800');
+          sidebar.classList.add('bg-white', 'border-slate-200');
+          hostPane.classList.add('chat-bg-light');
+          hostPane.classList.remove('chat-bg-dark');
+          friendFeed.classList.add('chat-bg-light');
+          friendFeed.classList.remove('chat-bg-dark');
+          friendView.classList.add('chat-bg-light');
+          friendView.classList.remove('chat-bg-dark');
+        }
+      }
+
+      function renderRoleSwitcher() {
+        const hostBtn = document.getElementById('btn-role-host');
+        const friendBtn = document.getElementById('btn-role-friend');
+        const hostView = document.getElementById('host-view');
+        const friendView = document.getElementById('friend-view');
+
+        if (currentRole === 'host') {
+          hostBtn.className = 'px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 bg-white text-emerald-900 shadow-sm';
+          friendBtn.className = 'px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-emerald-100 hover:text-white';
+          hostView.classList.remove('hidden');
+          friendView.classList.add('hidden');
+        } else {
+          friendBtn.className = 'px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 bg-white text-emerald-900 shadow-sm';
+          hostBtn.className = 'px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-emerald-100 hover:text-white';
+          friendView.classList.remove('hidden');
+          hostView.classList.add('hidden');
+        }
+      }
+
+      function renderPendingRequests() {
+        const pending = state.friends.filter(f => f.status === 'pending');
+        const badge = document.getElementById('host-req-badge');
+        const sideCount = document.getElementById('sidebar-req-count');
+        const listEl = document.getElementById('pending-list');
+
+        sideCount.textContent = pending.length;
+        if (pending.length > 0) {
+          badge.textContent = pending.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+
+        if (pending.length === 0) {
+          listEl.innerHTML = '<p class="text-xs text-amber-800/80 py-1">No pending requests right now.</p>';
+          return;
+        }
+
+        listEl.innerHTML = pending.map(f => `
+          <div class="bg-white rounded-xl p-2.5 border border-amber-200/80 shadow-sm flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-900 truncate">${escapeHtml(f.name)}</p>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(f.note || 'Wants to message you')}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-action="approve" data-id="${f.id}" type="button" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition">Approve</button>
+              <button data-action="decline" data-id="${f.id}" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 text-[11px] font-medium transition">Decline</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderHostChatList() {
+        const query = document.getElementById('host-search-input').value.trim().toLowerCase();
+        const approved = state.friends
+          .filter(f => f.status === 'approved')
+          .filter(f => f.name.toLowerCase().includes(query));
+
+        const listEl = document.getElementById('host-chat-list');
+        if (approved.length === 0) {
+          listEl.innerHTML = `
+            <div class="p-6 text-center text-xs text-slate-400">
+              No approved friends match your search.
+            </div>`;
+          return;
+        }
+
+        listEl.innerHTML = approved.map(f => {
+          const msgs = Array.isArray(f.messages) ? f.messages : [];
+          const lastMsg = msgs[msgs.length - 1];
+          let preview = 'Approved! Say hello.';
+          if (lastMsg) {
+            if (lastMsg.type === 'image') preview = '📷 Photo' + (lastMsg.text ? ': ' + lastMsg.text : '');
+            else if (lastMsg.type === 'video') preview = '🎥 Video' + (lastMsg.text ? ': ' + lastMsg.text : '');
+            else preview = lastMsg.text;
+          }
+          const isActive = f.id === activeHostFriendId;
+          const timeStr = lastMsg ? formatTime(lastMsg.timestamp) : '';
+
+          return `
+            <button data-select-friend="${f.id}" type="button" class="w-full text-left px-4 py-3 flex items-center gap-3 transition ${isActive ? 'bg-emerald-50/90 border-l-4 border-emerald-600' : 'hover:bg-slate-50'}">
+              <div class="w-11 h-11 rounded-full ${f.color || 'bg-teal-600'} text-white font-semibold flex items-center justify-center shrink-0 relative">
+                ${getInitials(f.name)}
+                <span class="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2 mb-0.5">
+                  <span class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(f.name)}</span>
+                  <span class="text-[11px] text-slate-400 shrink-0">${timeStr}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs text-slate-500 truncate">${escapeHtml(preview)}</p>
+                  ${f.unreadByHost > 0 ? `<span class="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0">${f.unreadByHost}</span>` : ''}
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      function renderMessages(feedEl, messages, viewerRole) {
+        if (!messages || messages.length === 0) {
+          feedEl.innerHTML = `
+            <div class="my-8 mx-auto max-w-xs text-center bg-white/80 backdrop-blur px-4 py-3 rounded-xl border border-slate-200/70 text-xs text-slate-600">
+              End of conversation. Send a text message, photo, or video to start chatting.
+            </div>`;
+          return;
+        }
+
+        feedEl.innerHTML = messages.map(m => {
+          const isMine = m.sender === viewerRole;
+          const bubbleBg = isMine
+            ? 'bg-emerald-600 text-white rounded-2xl rounded-tr-sm'
+            : 'bg-white text-slate-900 border border-slate-200/80 rounded-2xl rounded-tl-sm';
+          const metaColor = isMine ? 'text-emerald-100' : 'text-slate-400';
+
+          let mediaHtml = '';
+          if (m.type === 'image' && m.mediaUrl) {
+            mediaHtml = `
+              <div class="mb-1.5 overflow-hidden rounded-xl bg-black/10">
+                <img src="${m.mediaUrl}" data-lightbox="${m.mediaUrl}" alt="Shared photo" class="max-w-full max-h-64 object-cover cursor-pointer hover:opacity-95 transition rounded-xl" />
+              </div>`;
+          } else if (m.type === 'video' && m.mediaUrl) {
+            mediaHtml = `
+              <div class="mb-1.5 overflow-hidden rounded-xl bg-black">
+                <video src="${m.mediaUrl}" controls class="max-w-full max-h-64 rounded-xl"></video>
+              </div>`;
+          }
+
+          return `
+            <div class="flex ${isMine ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[82%] sm:max-w-[70%] px-3.5 py-2 shadow-sm ${bubbleBg}">
+                ${mediaHtml}
+                ${m.text ? `<p class="text-sm whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(m.text)}</p>` : ''}
+                <div class="flex items-center justify-end gap-1 mt-1 text-[10px] ${metaColor}">
+                  <span>${formatTime(m.timestamp)}</span>
+                  ${isMine ? '<span>✓✓</span>' : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        feedEl.scrollTop = feedEl.scrollHeight;
+      }
+
+      function renderHostActiveChat() {
+        const emptyEl = document.getElementById('host-empty-state');
+        const activeEl = document.getElementById('host-active-chat');
+        const sidebar = document.getElementById('host-sidebar');
+        const pane = document.getElementById('host-chat-pane');
+
+        const friend = state.friends.find(f => f.id === activeHostFriendId && f.status === 'approved');
+        if (!friend) {
+          emptyEl.classList.remove('hidden');
+          activeEl.classList.add('hidden');
+          activeEl.classList.remove('flex');
+          sidebar.classList.remove('hidden');
+          pane.classList.add('hidden');
+          pane.classList.remove('flex');
+          return;
+        }
+
+        friend.unreadByHost = 0;
+        emptyEl.classList.add('hidden');
+        activeEl.classList.remove('hidden');
+        activeEl.classList.add('flex');
+
+        if (window.innerWidth < 768) {
+          sidebar.classList.add('hidden');
+          pane.classList.remove('hidden');
+          pane.classList.add('flex');
+        } else {
+          sidebar.classList.remove('hidden');
+          pane.classList.remove('hidden');
+          pane.classList.add('flex');
+        }
+
+        const avatarEl = document.getElementById('host-chat-avatar');
+        avatarEl.textContent = getInitials(friend.name);
+        avatarEl.className = `w-10 h-10 rounded-full ${friend.color || 'bg-teal-600'} text-white font-semibold flex items-center justify-center shrink-0`;
+
+        document.getElementById('host-chat-friend-name').textContent = friend.name;
+        const statusEl = document.getElementById('host-chat-friend-status');
+        statusEl.textContent = typingStatus.friendId === friend.id ? 'typing...' : 'Approved • Name-only access';
+
+        renderMessages(document.getElementById('host-messages-feed'), friend.messages, 'host');
+      }
+
+      function renderFriendView() {
+        const loginCard = document.getElementById('friend-login-card');
+        const waitingCard = document.getElementById('friend-waiting-card');
+        const revokedCard = document.getElementById('friend-revoked-card');
+        const chatBox = document.getElementById('friend-chat-box');
+
+        loginCard.classList.add('hidden');
+        waitingCard.classList.add('hidden');
+        revokedCard.classList.add('hidden');
+        chatBox.classList.add('hidden');
+        chatBox.classList.remove('flex');
+
+        const pillsEl = document.getElementById('existing-friend-pills');
+        if (state.friends.length === 0) {
+          pillsEl.innerHTML = '<span class="text-xs text-slate-400">No friends yet.</span>';
+        } else {
+          pillsEl.innerHTML = state.friends.map(f => `
+            <button data-login-as="${f.id}" type="button" class="px-2.5 py-1 rounded-full text-xs border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 transition flex items-center gap-1.5">
+              <span>${escapeHtml(f.name)}</span>
+              <span class="text-[10px] px-1.5 rounded-full ${f.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : f.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${f.status}</span>
+            </button>
+          `).join('');
+        }
+
+        const friend = state.friends.find(f => f.id === activeFriendSessionId);
+        if (!friend) {
+          loginCard.classList.remove('hidden');
+          return;
+        }
+
+        if (friend.status === 'pending') {
+          document.getElementById('waiting-friend-name').textContent = friend.name;
+          waitingCard.classList.remove('hidden');
+          return;
+        }
+
+        if (friend.status === 'declined' || friend.status === 'revoked') {
+          revokedCard.classList.remove('hidden');
+          return;
+        }
+
+        chatBox.classList.remove('hidden');
+        chatBox.classList.add('flex');
+        document.getElementById('friend-badge-name').textContent = friend.name;
+        document.getElementById('friend-chat-host-status').textContent = typingStatus.host ? 'Host is typing...' : 'Connected • Host-Approved';
+        renderMessages(document.getElementById('friend-messages-feed'), friend.messages, 'friend');
+      }
+
+      function renderAll() {
+        applyTheme();
+        renderRoleSwitcher();
+        renderPendingRequests();
+        renderHostChatList();
+        renderHostActiveChat();
+        renderFriendView();
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+      }
+
+      function handleFileSelection(file, type, targetRole) {
+        if (!file) return;
+        const maxBytes = 8 * 1024 * 1024;
+        if (file.size > maxBytes) {
+          showToast('File is too large (max 8 MB for browser preview).');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const mediaObj = {
+            type,
+            dataUrl: e.target.result,
+            name: file.name,
+            size: file.size
+          };
+          if (targetRole === 'host') {
+            hostPendingMedia = mediaObj;
+            updateMediaPreview('host', mediaObj);
+          } else {
+            friendPendingMedia = mediaObj;
+            updateMediaPreview('friend', mediaObj);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function updateMediaPreview(role, mediaObj) {
+        const bar = document.getElementById(`${role}-media-preview`);
+        const thumb = document.getElementById(`${role}-media-thumb`);
+        const nameEl = document.getElementById(`${role}-media-name`);
+        const sizeEl = document.getElementById(`${role}-media-size`);
+
+        if (!mediaObj) {
+          bar.classList.add('hidden');
+          thumb.innerHTML = '';
+          return;
+        }
+        bar.classList.remove('hidden');
+        nameEl.textContent = mediaObj.name;
+        sizeEl.textContent = `${mediaObj.type.toUpperCase()} • ${formatBytes(mediaObj.size)}`;
+        if (mediaObj.type === 'image') {
+          thumb.innerHTML = `<img src="${mediaObj.dataUrl}" class="w-full h-full object-cover" />`;
+        } else {
+          thumb.innerHTML = `<video src="${mediaObj.dataUrl}" class="w-full h-full object-cover"></video>`;
+        }
+      }
+
+      function sendMessage(role) {
+        const input = document.getElementById(`${role}-message-input`);
+        const text = input.value.trim();
+        const media = role === 'host' ? hostPendingMedia : friendPendingMedia;
+
+        if (!text && !media) return;
+
+        const targetFriendId = role === 'host' ? activeHostFriendId : activeFriendSessionId;
+        const friend = state.friends.find(f => f.id === targetFriendId && f.status === 'approved');
+        if (!friend) {
+          showToast('No active approved chat.');
+          return;
+        }
+
+        const msg = {
+          id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          sender: role,
+          type: media ? media.type : 'text',
+          text: text,
+          mediaUrl: media ? media.dataUrl : null,
+          timestamp: Date.now()
+        };
+
+        if (!Array.isArray(friend.messages)) friend.messages = [];
+        friend.messages.push(msg);
+        if (role === 'friend' && (currentRole !== 'host' || activeHostFriendId !== friend.id)) {
+          friend.unreadByHost = (friend.unreadByHost || 0) + 1;
+        }
+
+        input.value = '';
+        input.style.height = 'auto';
+        if (role === 'host') {
+          hostPendingMedia = null;
+          updateMediaPreview('host', null);
+          document.getElementById('host-photo-input').value = '';
+          document.getElementById('host-video-input').value = '';
+        } else {
+          friendPendingMedia = null;
+          updateMediaPreview('friend', null);
+          document.getElementById('friend-photo-input').value = '';
+          document.getElementById('friend-video-input').value = '';
+        }
+
+        saveState();
+        renderAll();
+      }
+
+      function initEmojiPickers() {
+        ['host', 'friend'].forEach(role => {
+          const picker = document.getElementById(`${role}-emoji-picker`);
+          picker.innerHTML = EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-lg flex items-center justify-center">${em}</button>`).join('');
+          picker.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-emoji]');
+            if (!btn) return;
+            const input = document.getElementById(`${role}-message-input`);
+            input.value += btn.getAttribute('data-emoji');
+            input.focus();
+            picker.classList.add('hidden');
+          });
+          document.getElementById(`btn-${role}-emoji`).addEventListener('click', () => {
+            picker.classList.toggle('hidden');
+          });
+        });
+      }
+
+      document.getElementById('btn-role-host').addEventListener('click', () => {
+        if (cloudCfg.hostPin && !hostUnlocked) {
+          document.getElementById('host-pin-error').classList.add('hidden');
+          document.getElementById('host-pin-verify-input').value = '';
+          document.getElementById('host-pin-modal').classList.remove('hidden');
+          return;
+        }
+        currentRole = 'host';
+        renderAll();
+      });
+
+      document.getElementById('btn-role-friend').addEventListener('click', () => {
+        currentRole = 'friend';
+        renderAll();
+      });
+
+      document.getElementById('btn-simulate-friend-cta').addEventListener('click', () => {
+        currentRole = 'friend';
+        activeFriendSessionId = null;
+        renderAll();
+      });
+
+      document.getElementById('btn-waiting-switch-host').addEventListener('click', () => {
+        currentRole = 'host';
+        document.getElementById('pending-panel').classList.remove('hidden');
+        renderAll();
+      });
+
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        state.darkMode = !state.darkMode;
+        saveState(false);
+        renderAll();
+      });
+
+      document.getElementById('btn-open-requests').addEventListener('click', () => {
+        document.getElementById('pending-panel').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-close-requests').addEventListener('click', () => {
+        document.getElementById('pending-panel').classList.add('hidden');
+      });
+
+      document.getElementById('host-search-input').addEventListener('input', () => {
+        renderHostChatList();
+      });
+
+      document.getElementById('pending-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        const id = btn.getAttribute('data-id');
+        const friend = state.friends.find(f => f.id === id);
+        if (!friend) return;
+
+        if (action === 'approve') {
+          friend.status = 'approved';
+          activeHostFriendId = friend.id;
+          showToast(`Approved ${friend.name}`);
+        } else if (action === 'decline') {
+          friend.status = 'declined';
+          showToast(`Declined ${friend.name}`);
+        }
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('host-chat-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-select-friend]');
+        if (!btn) return;
+        activeHostFriendId = btn.getAttribute('data-select-friend');
+        renderAll();
+      });
+
+      document.getElementById('btn-host-back').addEventListener('click', () => {
+        activeHostFriendId = null;
+        const sidebar = document.getElementById('host-sidebar');
+        const pane = document.getElementById('host-chat-pane');
+        sidebar.classList.remove('hidden');
+        pane.classList.add('hidden');
+        renderHostChatList();
+      });
+
+      document.getElementById('btn-revoke-access').addEventListener('click', () => {
+        const friend = state.friends.find(f => f.id === activeHostFriendId);
+        if (!friend) return;
+        friend.status = 'revoked';
+        activeHostFriendId = state.friends.find(f => f.status === 'approved')?.id || null;
+        showToast(`Revoked access for ${friend.name}`);
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('friend-login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('friend-name-input').value.trim();
+        const note = document.getElementById('friend-note-input').value.trim();
+        if (!name) return;
+
+        const newFriend = {
+          id: 'f_' + Date.now(),
+          name,
+          note: note || 'Requesting permission to message you',
+          status: 'pending',
+          color: AVATAR_COLORS[state.friends.length % AVATAR_COLORS.length],
+          unreadByHost: 0,
+          createdAt: Date.now(),
+          messages: []
+        };
+
+        state.friends.unshift(newFriend);
+        activeFriendSessionId = newFriend.id;
+        document.getElementById('friend-name-input').value = '';
+        document.getElementById('friend-note-input').value = '';
+
+        saveState();
+        renderAll();
+        showToast('Permission request sent to Host!');
+      });
+
+      document.getElementById('existing-friend-pills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-login-as]');
+        if (!btn) return;
+        activeFriendSessionId = btn.getAttribute('data-login-as');
+        renderAll();
+      });
+
+      document.getElementById('btn-friend-logout').addEventListener('click', () => {
+        activeFriendSessionId = null;
+        renderAll();
+      });
+
+      document.getElementById('btn-friend-logout-wait').addEventListener('click', () => {
+        activeFriendSessionId = null;
+        renderAll();
+      });
+
+      document.getElementById('btn-friend-reapply').addEventListener('click', () => {
+        activeFriendSessionId = null;
+        renderAll();
+      });
+
+      ['host', 'friend'].forEach(role => {
+        const input = document.getElementById(`${role}-message-input`);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage(role);
+          }
+        });
+        input.addEventListener('input', () => {
+          input.style.height = 'auto';
+          input.style.height = Math.min(input.scrollHeight, 112) + 'px';
+          if (channel) {
+            try {
+              channel.postMessage({
+                type: 'TYPING',
+                role,
+                friendId: role === 'friend' ? activeFriendSessionId : activeHostFriendId,
+                isTyping: input.value.trim().length > 0
+              });
+            } catch (e) {}
+          }
+        });
+
+        document.getElementById(`btn-${role}-send`).addEventListener('click', () => sendMessage(role));
+        document.getElementById(`${role}-photo-input`).addEventListener('change', (e) => {
+          handleFileSelection(e.target.files[0], 'image', role);
+        });
+        document.getElementById(`${role}-video-input`).addEventListener('change', (e) => {
+          handleFileSelection(e.target.files[0], 'video', role);
+        });
+        document.getElementById(`btn-${role}-clear-media`).addEventListener('click', () => {
+          if (role === 'host') hostPendingMedia = null;
+          else friendPendingMedia = null;
+          updateMediaPreview(role, null);
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        const img = e.target.closest('[data-lightbox]');
+        if (img) {
+          document.getElementById('lightbox-img').src = img.getAttribute('data-lightbox');
+          document.getElementById('lightbox-modal').classList.remove('hidden');
+        }
+      });
+      document.getElementById('btn-close-lightbox').addEventListener('click', () => {
+        document.getElementById('lightbox-modal').classList.add('hidden');
+      });
+      document.getElementById('lightbox-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'lightbox-modal') {
+          document.getElementById('lightbox-modal').classList.add('hidden');
+        }
+      });
+
+      document.getElementById('btn-info-modal').addEventListener('click', () => {
+        document.getElementById('info-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-info').addEventListener('click', () => {
+        document.getElementById('info-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-info-ok').addEventListener('click', () => {
+        document.getElementById('info-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        state = defaultState();
+        activeHostFriendId = state.friends[0].id;
+        activeFriendSessionId = null;
+        saveState();
+        renderAll();
+        document.getElementById('info-modal').classList.add('hidden');
+        showToast('Demo data reset');
+      });
+
+      if (channel) {
+        channel.onmessage = function (ev) {
+          if (!ev || !ev.data) return;
+          if (ev.data.type === 'SYNC_STATE' && ev.data.state) {
+            state = ev.data.state;
+            renderAll();
+          } else if (ev.data.type === 'TYPING') {
+            if (ev.data.role === 'host') {
+              typingStatus.host = ev.data.isTyping;
+              clearTimeout(typingTimers.host);
+              typingTimers.host = setTimeout(() => { typingStatus.host = false; renderFriendView(); }, 2500);
+              renderFriendView();
+            } else if (ev.data.role === 'friend') {
+              typingStatus.friendId = ev.data.isTyping ? ev.data.friendId : null;
+              clearTimeout(typingTimers.friend);
+              typingTimers.friend = setTimeout(() => { typingStatus.friendId = null; renderHostActiveChat(); }, 2500);
+              renderHostActiveChat();
+            }
+          }
+        };
+      }
+
+      window.addEventListener('resize', () => {
+        if (currentRole === 'host') renderHostActiveChat();
+      });
+
+      document.getElementById('btn-cloud-sync').addEventListener('click', () => {
+        document.getElementById('cloud-db-url').value = cloudCfg.dbUrl || '';
+        document.getElementById('cloud-room-id').value = cloudCfg.roomId || 'privchat-room-1';
+        document.getElementById('cloud-host-pin').value = cloudCfg.hostPin || '';
+        document.getElementById('cloud-error-box').classList.add('hidden');
+        document.getElementById('cloud-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-cloud').addEventListener('click', () => {
+        document.getElementById('cloud-modal').classList.add('hidden');
+      });
+
+      document.getElementById('cloud-config-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const dbUrl = document.getElementById('cloud-db-url').value.trim();
+        const roomId = document.getElementById('cloud-room-id').value.trim() || 'privchat-room-1';
+        const hostPin = document.getElementById('cloud-host-pin').value.trim();
+        if (dbUrl && !dbUrl.startsWith('https://')) {
+          const errBox = document.getElementById('cloud-error-box');
+          errBox.textContent = 'Please enter a valid https:// Firebase Realtime Database URL.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        cloudCfg = { dbUrl, roomId, hostPin };
+        hostUnlocked = true;
+        try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg)); } catch (err) {}
+        startCloudPolling();
+        showToast(dbUrl ? 'Connecting to Firebase Cloud...' : 'Switched to Local Demo mode');
+        if (dbUrl) document.getElementById('cloud-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-cloud-disconnect').addEventListener('click', () => {
+        cloudCfg = { dbUrl: '', roomId: 'privchat-room-1', hostPin: '' };
+        hostUnlocked = true;
+        try { localStorage.removeItem(CLOUD_CFG_KEY); } catch (err) {}
+        startCloudPolling();
+        document.getElementById('cloud-db-url').value = '';
+        document.getElementById('cloud-host-pin').value = '';
+        showToast('Disconnected from Cloud Sync');
+      });
+
+      document.getElementById('btn-download-configured').addEventListener('click', () => {
+        const dbUrl = document.getElementById('cloud-db-url').value.trim();
+        const roomId = document.getElementById('cloud-room-id').value.trim() || 'privchat-room-1';
+        const hostPin = document.getElementById('cloud-host-pin').value.trim();
+        const cfgJson = JSON.stringify({ dbUrl, roomId, hostPin });
+        const docHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML.replace(
+          /\/\*__PRESET_CLOUD_CONFIG__\*\/[\s\S]*?\/\*__END_PRESET__\*\//,
+          '/*__PRESET_CLOUD_CONFIG__*/ ' + cfgJson + ' /*__END_PRESET__*/'
+        );
+        const blob = new Blob([docHtml], { type: 'text/html' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'index.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Downloaded index.html with your config!');
+      });
+
+      document.getElementById('host-pin-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = document.getElementById('host-pin-verify-input').value;
+        if (val === cloudCfg.hostPin) {
+          hostUnlocked = true;
+          currentRole = 'host';
+          document.getElementById('host-pin-modal').classList.add('hidden');
+          renderAll();
+        } else {
+          document.getElementById('host-pin-error').classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btn-cancel-pin').addEventListener('click', () => {
+        document.getElementById('host-pin-modal').classList.add('hidden');
+      });
+
+      if (PRESET_CLOUD_CONFIG && PRESET_CLOUD_CONFIG.dbUrl && PRESET_CLOUD_CONFIG.hostPin) {
+        currentRole = 'friend';
+      }
+
+      initEmojiPickers();
+      startCloudPolling();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
